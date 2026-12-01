@@ -136,7 +136,7 @@ jobs:
           set -euo pipefail
           # Same rule as upstream: only system DLLs, zlib1.dll (shipped) and minhook may appear.
           unexpected_deps=""
-          for binary in build/remotePCR-Streamer.exe build/tools/sunshinesvc.exe build/tools/audio-info.exe build/tools/dxgi-info.exe; do
+          for binary in build/remotePCR-Streamer.exe build/tools/remotePCR-Streamer-svc.exe build/tools/audio-info.exe build/tools/dxgi-info.exe; do
             echo "::group::ldd ${binary}"
             linkage="$(ldd "${binary}")"
             echo "${linkage}"
@@ -166,7 +166,7 @@ jobs:
         run: |
           cmake --install build --prefix "$PWD/stage" --strip
           cp LICENSE stage/LICENSE
-          for f in remotePCR-Streamer.exe zlib1.dll tools/sunshinesvc.exe assets; do
+          for f in remotePCR-Streamer.exe zlib1.dll tools/remotePCR-Streamer-svc.exe assets; do
             test -e "stage/$f" || { echo "missing stage/$f"; exit 1; }
           done
           find stage -maxdepth 2 | sort

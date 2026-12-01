@@ -47,3 +47,4 @@ target_link_libraries(sunshinesvc
         wtsapi32
         ${PLATFORM_LIBRARIES})
 target_compile_options(sunshinesvc PRIVATE ${SUNSHINE_COMPILE_OPTIONS})
+set_target_properties(sunshinesvc PROPERTIES OUTPUT_NAME "remotePCR-Streamer-svc")  # rpcr

@@ -4,8 +4,8 @@ setlocal enabledelayedexpansion
 rem Get sunshine root directory
 for %%I in ("%~dp0\..") do set "ROOT_DIR=%%~fI"
 
-set SERVICE_NAME=SunshineService
-set "SERVICE_BIN=%ROOT_DIR%\tools\sunshinesvc.exe"
+set SERVICE_NAME=remotePCR-Streamer
+set "SERVICE_BIN=%ROOT_DIR%\tools\remotePCR-Streamer-svc.exe"
 set "SERVICE_CONFIG_DIR=%LOCALAPPDATA%\LizardByte\Sunshine"
 set "SERVICE_CONFIG_FILE=%SERVICE_CONFIG_DIR%\service_start_type.txt"
 
@@ -16,7 +16,7 @@ rem Remove the legacy SunshineSvc service
 net stop sunshinesvc
 sc delete sunshinesvc
 
-rem Check if SunshineService already exists
+rem Check if the service already exists
 sc qc %SERVICE_NAME% > nul 2>&1
 if %ERRORLEVEL%==0 (
     rem Stop the existing service if running
