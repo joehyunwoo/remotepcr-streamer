@@ -1,0 +1,220 @@
+name: remotePCR Streamer release
+permissions:
+  contents: read
+
+on:
+  push:
+    tags:
+      - 'v*-rpcr.*'
+  workflow_dispatch:
+
+env:
+  PYTHON_VERSION: '3.14'
+
+jobs:
+  # Windows x64 build, based on upstream's ci-windows.yml (MSYS2 UCRT64).
+  # Docs, tests, signing, WiX/NSIS and CPack are left out: we ship a portable zip
+  # that our own installer unpacks.
+  build-windows:
+    runs-on: windows-2022
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: msys2 {0}
+    outputs:
+      artifact_name: ${{ steps.pkg.outputs.artifact_name }}
+      zip_name: ${{ steps.pkg.outputs.zip_name }}
+      zip_sha256: ${{ steps.pkg.outputs.zip_sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          submodules: recursive
+
+      - name: Determine version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $v = $env:GITHUB_REF_NAME -replace '^v', ''
+          } else {
+            $v = "0.0.0-dev.$env:GITHUB_RUN_NUMBER"
+          }
+          "RPCR_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "version = $v"
+
+      - name: Setup Dependencies Windows
+        uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884  # v2.32.0
+        with:
+          msystem: ucrt64
+          update: true
+          install: >-
+            wget
+
+      - name: Update Windows dependencies
+        run: |
+          # same package list as upstream ci-windows.yml (ucrt64), minus nsis
+          dependencies=(
+            "git"
+            "mingw-w64-ucrt-x86_64-boost"
+            "mingw-w64-ucrt-x86_64-cmake"
+            "mingw-w64-ucrt-x86_64-cppwinrt"
+            "mingw-w64-ucrt-x86_64-curl-winssl"
+            "mingw-w64-ucrt-x86_64-doxygen"
+            "mingw-w64-ucrt-x86_64-gcc"
+            "mingw-w64-ucrt-x86_64-graphviz"
+            "mingw-w64-ucrt-x86_64-miniupnpc"
+            "mingw-w64-ucrt-x86_64-nlohmann-json"
+            "mingw-w64-ucrt-x86_64-onevpl"
+            "mingw-w64-ucrt-x86_64-openssl"
+            "mingw-w64-ucrt-x86_64-opus"
+            "mingw-w64-ucrt-x86_64-toolchain"
+            "mingw-w64-ucrt-x86_64-qt6-static"
+            "mingw-w64-ucrt-x86_64-MinHook"
+          )
+          pacman -Syu --noconfirm "${dependencies[@]}"
+
+      - name: Setup NodeJS
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
+        with:
+          node-version: 'lts/*'
+
+      - name: NodeJS Path
+        shell: pwsh
+        run: |
+          $NODEJS_PATH = Split-Path -Path (Get-Command node).Source -Parent
+          echo "NODEJS_PATH=$NODEJS_PATH" >> $env:GITHUB_ENV
+
+      - name: Setup python
+        id: setup-python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4  # v10.1.0
+        with:
+          enable-cache: true
+
+      - name: Sync Python tools
+        env:
+          MSYS2_PATH_TYPE: inherit
+          UV_PYTHON: ${{ steps.setup-python.outputs.python-path }}
+        run: |
+          uv sync --locked --no-python-downloads --no-install-project
+
+      - name: Build Windows
+        env:
+          BRANCH: ${{ github.ref_name }}
+          BUILD_VERSION: ${{ env.RPCR_VERSION }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          NODEJS_PATH=$(cygpath "$NODEJS_PATH")
+          export PATH="$PATH:$NODEJS_PATH"
+
+          mkdir -p build
+          cmake \
+            -B build \
+            -G Ninja \
+            -S . \
+            -DBUILD_DOCS=OFF \
+            -DBUILD_TESTS=OFF \
+            -DBUILD_WERROR=ON \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DSUNSHINE_ASSETS_DIR=assets \
+            -DSUNSHINE_PUBLISHER_NAME="remotePCR" \
+            -DSUNSHINE_PUBLISHER_WEBSITE="https://github.com/${GITHUB_REPOSITORY}" \
+            -DSUNSHINE_PUBLISHER_ISSUE_URL="https://github.com/${GITHUB_REPOSITORY}/issues"
+          echo "::add-matcher::.github/matchers/gcc.json"
+          ninja -C build
+          echo "::remove-matcher owner=gcc::"
+
+      - name: Check Windows linkage
+        run: |
+          set -euo pipefail
+          # Same rule as upstream: only system DLLs, zlib1.dll (shipped) and minhook may appear.
+          unexpected_deps=""
+          for binary in build/sunshine.exe build/tools/sunshinesvc.exe build/tools/audio-info.exe build/tools/dxgi-info.exe; do
+            echo "::group::ldd ${binary}"
+            linkage="$(ldd "${binary}")"
+            echo "${linkage}"
+            echo "::endgroup::"
+            unexpected_for_binary="$(awk '
+              BEGIN { IGNORECASE = 1 }
+              $1 == "zlib1.dll" { next }
+              $1 ~ /^minhook-detours\..*\.dll$/ { next }
+              $1 ~ /^api-ms-win-/ { next }
+              $1 ~ /^ext-ms-win-/ { next }
+              $0 ~ /=>[[:space:]]+not found/ { print }
+              $0 ~ /=>[[:space:]]+\/(clangarm64|clang64|mingw32|mingw64|ucrt64)\/bin\// { print }
+            ' <<< "${linkage}")"
+            if [[ -n "${unexpected_for_binary}" ]]; then
+              unexpected_deps="${unexpected_deps}"$'\n'"${binary}:"$'\n'"${unexpected_for_binary}"
+            fi
+          done
+          if [[ -n "${unexpected_deps}" ]]; then
+            echo "Unexpected non-packaged runtime dependencies were found:"
+            echo "${unexpected_deps}"
+            exit 1
+          fi
+
+      - name: Stage files
+        # Upstream's install rules (the layout of its "lite" zip) without CPack:
+        # exe + zlib1.dll at the root, tools/, scripts/, assets/.
+        run: |
+          cmake --install build --prefix "$PWD/stage" --strip
+          cp LICENSE stage/LICENSE
+          for f in sunshine.exe zlib1.dll tools/sunshinesvc.exe assets; do
+            test -e "stage/$f" || { echo "missing stage/$f"; exit 1; }
+          done
+          find stage -maxdepth 2 | sort
+
+      - name: Package zip
+        id: pkg
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllText("$PWD/stage/remotepcr-version.txt", "$($env:RPCR_VERSION)`r`n")
+          $zip = "remotePCR-Streamer-$($env:RPCR_VERSION)-x64.zip"
+          Compress-Archive -Path "stage/*" -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "ZIP_NAME=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "artifact_name=remotePCR-Streamer-$($env:RPCR_VERSION)-x64" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "zip_name=$zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "zip_sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "$hash  $zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ${{ steps.pkg.outputs.artifact_name }}
+          path: ${{ env.ZIP_NAME }}
+          compression-level: 0
+          if-no-files-found: error
+
+  # Only this job can write to the repo (create the release), and only for tags.
+  release:
+    needs: build-windows
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build output
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: ${{ needs.build-windows.outputs.artifact_name }}
+          path: dist
+
+      - name: Publish release
+        # softprops/action-gh-release v2.6.2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          files: dist/${{ needs.build-windows.outputs.zip_name }}
+          body: |
+            remotePCR Streamer ${{ github.ref_name }} (Windows x64)
+
+            SHA-256 (`${{ needs.build-windows.outputs.zip_name }}`):
+
+            ```
+            ${{ needs.build-windows.outputs.zip_sha256 }}
+            ```
