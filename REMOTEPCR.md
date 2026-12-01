@@ -29,6 +29,8 @@
 
 ## 빌드·zip 구성
 - upstream `ci-windows.yml`의 Windows x64(MSYS2 UCRT64) 빌드를 따른다. 문서·테스트·서명·CPack(WiX/NSIS/ZIP)은 뺐다.
+- `BUILD_WERROR`는 끈다. MSYS2 패키지는 계속 갱신돼 upstream 태그가 시험한 것보다 새 버전이 깔리고(예: OpenSSL 4.1의 사용 중단 경고), 경고만으로 빌드가 멈추기 때문이다.
+- 빌드 시간은 약 20분이다.
 - zip은 upstream 설치 규칙(`cmake --install`, upstream "lite" zip과 같은 배치)으로 모은다: 루트에 본체 exe와 `zlib1.dll`, `tools/`(서비스 실행기, `audio-info`, `dxgi-info`), `scripts/`, `assets/`, `LICENSE`.
 
 ## 라이선스
@@ -37,3 +39,5 @@ GPL-3.0 (Sunshine과 같음). `LICENSE` 파일을 zip에도 넣는다. 소스는
 ## 우리 커밋 목록 (upstream v2026.914.233613 대비)
 
 - `ci: remotePCR Windows 릴리스 워크플로 추가, upstream 워크플로 제거`: 태그 `v*-rpcr.*` 푸시로 Windows x64 zip을 빌드하고 릴리스를 만든다. upstream 워크플로·`dependabot.yml` 제거.
+- `ci: BUILD_WERROR 끔`: MSYS2의 OpenSSL 4.1 사용 중단 경고(`src/crypto.cpp`)가 `-Werror`로 빌드를 멈춰서 끈다.
+- `docs: REMOTEPCR.md 빌드 메모·커밋 목록`.
