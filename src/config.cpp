@@ -827,7 +827,7 @@ namespace config {
    * @brief Default NVHTTP server configuration values used before file and CLI overrides.
    */
   nvhttp_t nvhttp {
-    "lan",  // origin web manager
+    "pc",  // origin web manager (rpcr: this PC only)
 
     PRIVATE_KEY_FILE,
     CERTIFICATE_FILE,
@@ -887,7 +887,7 @@ namespace config {
     {},  // Bind address
     platf::appdata().string() + "/sunshine.log",  // log file
     false,  // notify_pre_releases
-    true,  // system_tray
+    false,  // system_tray (rpcr: off)
     {},  // prep commands
     {},  // csrf_allowed_origins
   };
