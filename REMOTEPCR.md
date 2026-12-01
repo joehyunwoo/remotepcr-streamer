@@ -34,8 +34,8 @@
 - zip은 upstream 설치 규칙(`cmake --install`, upstream "lite" zip과 같은 배치)으로 모은다: 루트에 본체 exe와 `zlib1.dll`, `tools/`(서비스 실행기, `audio-info`, `dxgi-info`), `scripts/`, `assets/`, `LICENSE`.
 
 ## 이름·위치 (설치기가 기대는 값)
-- 본체: `<설치 루트>emotePCR-Streamer.exe` (CMake 타깃은 그대로 `sunshine`, `OUTPUT_NAME`만 바꿈).
-- 서비스 실행기: `<설치 루트>	oolsemotePCR-Streamer-svc.exe`, 서비스 이름 `remotePCR-Streamer`. 실행기는 자기 경로에서 두 단계(파일 이름, `tools`)를 잘라 설치 루트를 현재 디렉터리로 삼고, 본체를 상대 경로 `remotePCR-Streamer.exe`로 인자 없이 띄운다. 그래서 실행기는 반드시 `<설치 루트>	ools\` 아래에 있어야 한다. 실행기 로그는 `%TEMP%\sunshine.log`(LocalSystem이면 보통 `C:\Windows\Temp`).
+- 본체: `<설치 루트>\remotePCR-Streamer.exe` (CMake 타깃은 그대로 `sunshine`, `OUTPUT_NAME`만 바꿈).
+- 서비스 실행기: `<설치 루트>\tools\remotePCR-Streamer-svc.exe`, 서비스 이름 `remotePCR-Streamer`. 실행기는 자기 경로에서 두 단계(파일 이름, `tools`)를 잘라 설치 루트를 현재 디렉터리로 삼고, 본체를 상대 경로 `remotePCR-Streamer.exe`로 인자 없이 띄운다. 그래서 실행기는 반드시 `<설치 루트>\tools\` 아래에 있어야 한다. 실행기 로그는 `%TEMP%\sunshine.log`(LocalSystem이면 보통 `C:\Windows\Temp`).
 - 설정: 본체 옆 `<설치 루트>\config\sunshine.conf`(Sunshine 기본 위치, `platf::appdata()` = 실행 파일 폴더`\config`). `credentials`, `apps.json`, `sunshine_state.json`, 로그 `sunshine.log`도 같은 폴더.
 - 기본값 변경: `system_tray` = false, `origin_web_ui_allowed` = `pc`.
 - 보이는 이름 「remotePCR Streamer」: 트레이 툴팁·알림 앱 이름·트레이 메뉴, exe 버전 정보(FileDescription·ProductName). 로그와 `PROJECT_NAME`(=Sunshine)은 그대로라 `--version` 로그는 「Sunshine version: …」으로 찍힌다.
