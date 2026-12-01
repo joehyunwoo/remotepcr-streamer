@@ -7,3 +7,6 @@ list(APPEND SUNSHINE_EXTERNAL_LIBRARIES
         Windowsapp.lib
         Wtsapi32.lib
         version.lib)
+
+# rpcr: Windows main executable is remotePCR-Streamer.exe
+set_target_properties(sunshine PROPERTIES OUTPUT_NAME "remotePCR-Streamer")
